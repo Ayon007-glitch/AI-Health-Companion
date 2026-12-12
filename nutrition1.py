@@ -374,7 +374,7 @@ def get_gemini_response(input_prompt, image_data=None):
             "Please add GOOGLE_API_KEY to your .env file."
         )
 
-    model = genai.GenerativeModel("gemini-2.5-flash")
+    model = genai.GenerativeModel("gemini-3.8-flash")
     content = [input_prompt]
 
     if image_data:
