@@ -4,3 +4,16 @@ __pycache__/
 *.pdf
 .vscode/
 .streamlit/secrets.toml
+# Backend secrets
+backend/.env
+backend/src/main/resources/application-local.properties
+
+# Java / Maven generated files
+backend/target/
+backend/.idea/
+backend/*.iml
+*.class
+
+# Environment and secret files
+.env.*
+!.env.example
