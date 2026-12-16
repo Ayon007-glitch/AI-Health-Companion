@@ -27,8 +27,11 @@ st.set_page_config(
     layout="wide"
 )
 
-JAVA_API_URL = "http://localhost:8080/api/progress"
-AUTH_API_URL = "http://localhost:8080/api/auth"
+# JAVA_API_URL = "http://localhost:8080/api/progress"
+# AUTH_API_URL = "http://localhost:8080/api/auth"
+
+JAVA_API_URL = "https://ai-health-backend-exe2.onrender.com/api/progress"
+AUTH_API_URL = "https://ai-health-backend-exe2.onrender.com/api/auth"
 
 GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY")
 

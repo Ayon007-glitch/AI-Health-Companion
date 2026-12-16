@@ -3,5 +3,7 @@ google-generativeai
 Pillow
 python-dotenv
 reportlab
-pandas 
+pandas
 matplotlib
+requests
+streamlit-cookies-controller
