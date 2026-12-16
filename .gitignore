@@ -1,19 +1,31 @@
+
+# Environment variables and secrets
 .env
-__pycache__/
-*.pyc
-*.pdf
-.vscode/
-.streamlit/secrets.toml
-# Backend secrets
-backend/.env
-backend/src/main/resources/application-local.properties
-
-# Java / Maven generated files
-backend/target/
-backend/.idea/
-backend/*.iml
-*.class
-
-# Environment and secret files
 .env.*
 !.env.example
+**/application-local.properties
+**/secrets.toml
+
+# Python generated files
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.streamlit/secrets.toml
+
+# IDE settings
+.vscode/
+.idea/
+*.iml
+
+# Java / Maven generated files
+ai-health-backend/target/
+ai-health-backend/.idea/
+ai-health-backend/*.class
+
+# Logs
+*.log
+
+# OS generated files
+.DS_Store
+Thumbs.db
