@@ -76,88 +76,127 @@ def show_health_features(
         st.warning("Your session has expired. Please log in again.")
         st.rerun()
 
+    
+# --------------------------------------------------
+# TAB 1: MEAL PLANNER
+# --------------------------------------------------
+
+with tab1:
+
+    st.header("🥗 Personalized Meal Planner")
+
+    st.write(
+        "Generate a personalized meal plan based on your "
+        "health goals, food preferences, and restrictions."
+    )
+
     # --------------------------------------------------
-    # TAB 1: MEAL PLANNER
+    # HEALTH PROFILE DISPLAY
     # --------------------------------------------------
 
-    with tab1:
+    profile = get_health_profile()
 
-        st.header("🥗 Personalized Meal Planner")
+    st.subheader("Your Health Profile")
 
-        st.write(
-            "Generate a personalized meal plan based on your "
-            "health goals, food preferences, and restrictions."
-        )
+    def display_profile_item(label, value):
 
-        
-        profile = get_health_profile()
+        st.markdown(f"**{label}**")
 
-        st.subheader("Your Health Profile")
+        if value and str(value).strip():
 
-        def display_profile_item(label, value):
-            st.markdown(f"**{label}**")
-            st.write(value if value and str(value).strip() else "Not specified")
+            # Preserve every line entered by the user.
+            st.text(str(value).strip())
 
-        display_profile_item(
-            "🎯 Goals",
-            profile.get("goals")
-        )
+        else:
 
-        display_profile_item(
-            "🏥 Medical Conditions",
-            profile.get("conditions")
-        )
+            st.text("Not specified")
 
-        display_profile_item(
-            "🏃 Daily Routine",
-            profile.get("routines")
-        )
+        st.write("")
 
-        display_profile_item(
-            "🥗 Food Preferences",
-            profile.get("preferences")
-        )
+    display_profile_item(
+        "🎯 Goals",
+        profile.get("goals")
+    )
 
-        display_profile_item(
-            "🚫 Food Restrictions",
-            profile.get("restrictions")
-        )
+    display_profile_item(
+        "🏥 Medical Conditions",
+        profile.get("conditions")
+    )
 
-        st.divider()
+    display_profile_item(
+        "🏃 Daily Routine",
+        profile.get("routines")
+    )
 
+    display_profile_item(
+        "🥗 Food Preferences",
+        profile.get("preferences")
+    )
 
-        meal_type = st.selectbox(
-            "Choose your meal plan type",
-            [
-                "Complete 7-Day Meal Plan",
-                "Weight Loss Meal Plan",
-                "Weight Gain Meal Plan",
-                "Heart Healthy Meal Plan",
-                "High Protein Meal Plan",
-                "Low Carb Meal Plan"
-            ],
-            key="meal_type"
-        )
+    display_profile_item(
+        "🚫 Food Restrictions",
+        profile.get("restrictions")
+    )
 
-        additional_requirements = st.text_area(
-            "Any additional requirements?",
-            placeholder="Example: Include affordable meals and simple recipes.",
-            key="meal_requirements"
-        )
+    st.divider()
 
-        if st.button(
-            "Generate Meal Plan",
-            key="generate_meal_plan",
-            use_container_width=True
-        ):
+    # --------------------------------------------------
+    # MEAL PLAN SELECTION
+    # --------------------------------------------------
 
-            prompt = f"""
+    meal_type = st.selectbox(
+        "Choose your meal plan type",
+        [
+            "Complete 7-Day Meal Plan",
+            "Weight Loss Meal Plan",
+            "Weight Gain Meal Plan",
+            "Heart Healthy Meal Plan",
+            "High Protein Meal Plan",
+            "Low Carb Meal Plan"
+        ],
+        key="meal_type"
+    )
+
+    additional_requirements = st.text_area(
+        "Any additional requirements?",
+        placeholder=(
+            "Example: Include affordable meals "
+            "and simple recipes."
+        ),
+        key="meal_requirements"
+    )
+
+    # --------------------------------------------------
+    # GENERATE MEAL PLAN
+    # --------------------------------------------------
+
+    if st.button(
+        "Generate Meal Plan",
+        key="generate_meal_plan",
+        use_container_width=True
+    ):
+
+        prompt = f"""
 You are a helpful nutrition assistant.
 
 Create a practical and personalized Indian meal plan.
 
 USER HEALTH PROFILE:
-{get_profile_text()}
+
+Goals:
+{profile.get("goals", "Not specified")}
+
+Medical Conditions:
+{profile.get("conditions", "Not specified")}
+
+Daily Routine:
+{profile.get("routines", "Not specified")}
+
+Food Preferences:
+{profile.get("preferences", "Not specified")}
+
+Food Restrictions:
+{profile.get("restrictions", "Not specified")}
 
 MEAL PLAN TYPE:
 {meal_type}
@@ -170,56 +209,81 @@ INSTRUCTIONS:
 1. Create a detailed 7-day meal plan.
 2. Include breakfast, lunch, evening snack, and dinner.
 3. Suggest Indian foods and commonly available ingredients.
-4. Respect the user's food preferences and restrictions.
+4. Respect all food preferences and dietary restrictions.
 5. Consider the user's stated health conditions.
 6. Include approximate calories and protein for each meal
    where reasonably possible.
-7. Include a daily estimated calorie and protein total.
+7. Include daily estimated calorie and protein totals.
 8. Provide simple preparation suggestions.
 9. Keep the plan affordable and practical.
-10. Do not recommend extreme dieting or unsafe calorie restriction.
-11. Clearly mention that medical conditions may require
-    advice from a qualified healthcare professional.
+10. Avoid extreme dieting and unsafe calorie restrictions.
+11. Do not make unsupported medical claims.
+12. Clearly explain that medical conditions may require
+    guidance from a qualified healthcare professional.
 
-Use clear headings and tables where appropriate.
+Use clear headings, readable tables, and organized sections.
 """
+
+        with st.spinner("🥗 Generating your personalized meal plan..."):
 
             result = show_gemini_result(prompt)
 
             if result:
+
                 st.session_state.meal_plan_result = result
 
-        if st.session_state.get("meal_plan_result"):
+    # --------------------------------------------------
+    # DISPLAY GENERATED MEAL PLAN
+    # --------------------------------------------------
 
-            st.divider()
-            st.subheader("Your Generated Meal Plan")
+    if st.session_state.get("meal_plan_result"):
 
-            if st.button(
-                "Prepare Meal Plan PDF",
-                key="prepare_meal_pdf"
-            ):
+        st.divider()
 
-                try:
-                    pdf_path = create_pdf(
-                        st.session_state.meal_plan_result,
-                        "meal_plan.pdf"
+        st.subheader("📋 Your Generated Meal Plan")
+
+        st.markdown(
+            st.session_state.meal_plan_result
+        )
+
+        st.divider()
+
+        # --------------------------------------------------
+        # PDF GENERATION
+        # --------------------------------------------------
+
+        if st.button(
+            "📄 Prepare Meal Plan PDF",
+            key="prepare_meal_pdf",
+            use_container_width=True
+        ):
+
+            try:
+
+                pdf_path = "meal_plan.pdf"
+
+                create_pdf(
+                    st.session_state.meal_plan_result,
+                    pdf_path
+                )
+
+                with open(pdf_path, "rb") as pdf_file:
+
+                    st.download_button(
+                        label="📥 Download Meal Plan PDF",
+                        data=pdf_file.read(),
+                        file_name="meal_plan.pdf",
+                        mime="application/pdf",
+                        key="download_meal_pdf",
+                        use_container_width=True
                     )
 
-                    with open(pdf_path, "rb") as pdf_file:
+            except Exception as e:
 
-                        st.download_button(
-                            label="📥 Download Meal Plan PDF",
-                            data=pdf_file,
-                            file_name="meal_plan.pdf",
-                            mime="application/pdf",
-                            key="download_meal_pdf"
-                        )
+                st.error(
+                    f"Unable to create the PDF: {e}"
+                )
 
-                except Exception:
-                    st.error(
-                        "Unable to create the PDF. "
-                        "Please try again."
-                    )
 
     # --------------------------------------------------
     # TAB 2: FOOD ANALYSIS
