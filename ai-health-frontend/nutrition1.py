@@ -371,8 +371,9 @@ with st.sidebar:
 # ============================================================
 
 
+
 # ============================================================
-# GEMINI RESPONSE — LIMITED RETRIES
+# GEMINI RESPONSE — CONTROLLED REQUESTS
 # ============================================================
 
 def get_gemini_response(input_prompt, image_data=None):
@@ -392,50 +393,29 @@ def get_gemini_response(input_prompt, image_data=None):
             content,
             request_options=RequestOptions(
                 retry=None,
-                timeout=30
+                timeout=120
             )
         )
 
         if response and response.text:
             return response.text
 
-        return "Gemini returned an empty response. Please try again later."
+        return "Gemini returned an empty response. Please try again."
 
     except Exception as e:
 
         error_message = str(e)
 
-        if "503" in error_message:
-            return (
-                "Gemini is temporarily unavailable. "
-                "Please try again after some time. "
-                "No repeated automatic attempts were requested."
-            )
-
         if "429" in error_message:
-            return (
-                "Gemini daily API quota has been reached. "
-                "Please try again after the quota resets."
-            )
+            return "Daily Gemini API quota reached. Please try again after reset."
+
+        if "503" in error_message:
+            return "Gemini is temporarily unavailable. Please try again later."
+
+        if "504" in error_message:
+            return "Gemini took too long to respond. Please try again later."
 
         return f"Unable to generate response: {error_message}"
-
-
-
-# ============================================================
-# IMAGE SETUP
-# ============================================================
-
-def input_image_setup(uploaded_file):
-    if uploaded_file is None:
-        return None
-
-    return [
-        {
-            "mime_type": uploaded_file.type,
-            "data": uploaded_file.getvalue()
-        }
-    ]
 
 
 # ============================================================
