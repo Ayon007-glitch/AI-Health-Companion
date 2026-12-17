@@ -1,493 +1,793 @@
 import streamlit as st
 import pandas as pd
 import requests
-
 from PIL import Image
 from datetime import datetime
 
+
 def show_health_features(
-    tab1, tab2, tab3, tab4, tab5,
+    tab1,
+    tab2,
+    tab3,
+    tab4,
+    tab5,
     JAVA_API_URL,
     get_gemini_response,
     input_image_setup,
-    create_pdf,
+    create_pdf
 ):
 
-# ============================================================
-# TAB 1 — MEAL PLANNER
-# ============================================================
+    # --------------------------------------------------
+    # COMMON HELPER FUNCTIONS
+    # --------------------------------------------------
+
+    def get_health_profile():
+        return st.session_state.get(
+            "health_profile",
+            {
+                "goals": "",
+                "conditions": "",
+                "routines": "",
+                "preferences": "",
+                "restrictions": ""
+            }
+        )
+
+    def get_profile_text():
+        profile = get_health_profile()
+
+        return f"""
+        Health Goals: {profile.get("goals", "")}
+        Medical Conditions: {profile.get("conditions", "")}
+        Daily Routine: {profile.get("routines", "")}
+        Food Preferences: {profile.get("preferences", "")}
+        Food Restrictions: {profile.get("restrictions", "")}
+        """
+
+    def show_gemini_result(prompt, image_data=None):
+        """Call Gemini safely and display the result."""
+
+        try:
+            with st.spinner("Generating your personalized result..."):
+                result = get_gemini_response(prompt, image_data)
+
+            if not result:
+                st.warning("No response was received. Please try again.")
+                return None
+
+            st.markdown(result)
+            return result
+
+        except Exception:
+            st.error(
+                "Something went wrong while generating the response. "
+                "Please try again later."
+            )
+            return None
+
+    def clear_login():
+        st.session_state.logged_in = False
+        st.session_state.user_name = ""
+        st.session_state.user_email = ""
+
+        if "api_session" in st.session_state:
+            st.session_state.api_session.cookies.clear()
+
+        st.warning("Your session has expired. Please log in again.")
+        st.rerun()
+
+    # --------------------------------------------------
+    # TAB 1: MEAL PLANNER
+    # --------------------------------------------------
+
     with tab1:
-        st.subheader(
-            "🍽️ Personalized Meal Planning"
+
+        st.header("🥗 Personalized Meal Planner")
+
+        st.write(
+            "Generate a personalized meal plan based on your "
+            "health goals, food preferences, and restrictions."
         )
-        user_input = st.text_area(
-            "Additional Requirements (optional)"
+
+        profile = get_health_profile()
+
+        st.subheader("Your Health Profile")
+
+        st.info(
+            f"""
+            **Goals:** {profile.get("goals", "Not specified")}
+
+            **Medical Conditions:** {profile.get("conditions", "Not specified")}
+
+            **Daily Routine:** {profile.get("routines", "Not specified")}
+
+            **Food Preferences:** {profile.get("preferences", "Not specified")}
+
+            **Food Restrictions:** {profile.get("restrictions", "Not specified")}
+            """
         )
-        col1, col2 = st.columns(2)
-        with col1:
-            st.write("### Your Health Profile")
-            st.json(
-                st.session_state.health_profile
-            )
+
+        meal_type = st.selectbox(
+            "Choose your meal plan type",
+            [
+                "Complete 7-Day Meal Plan",
+                "Weight Loss Meal Plan",
+                "Weight Gain Meal Plan",
+                "Heart Healthy Meal Plan",
+                "High Protein Meal Plan",
+                "Low Carb Meal Plan"
+            ],
+            key="meal_type"
+        )
+
+        additional_requirements = st.text_area(
+            "Any additional requirements?",
+            placeholder="Example: Include affordable meals and simple recipes.",
+            key="meal_requirements"
+        )
+
         if st.button(
-            "Generate Personalized Meal Plan",
-            type="primary"
+            "Generate Meal Plan",
+            key="generate_meal_plan",
+            use_container_width=True
         ):
-            if not any(
-                st.session_state.health_profile.values()
+
+            prompt = f"""
+You are a helpful nutrition assistant.
+
+Create a practical and personalized Indian meal plan.
+
+USER HEALTH PROFILE:
+{get_profile_text()}
+
+MEAL PLAN TYPE:
+{meal_type}
+
+ADDITIONAL REQUIREMENTS:
+{additional_requirements}
+
+INSTRUCTIONS:
+
+1. Create a detailed 7-day meal plan.
+2. Include breakfast, lunch, evening snack, and dinner.
+3. Suggest Indian foods and commonly available ingredients.
+4. Respect the user's food preferences and restrictions.
+5. Consider the user's stated health conditions.
+6. Include approximate calories and protein for each meal
+   where reasonably possible.
+7. Include a daily estimated calorie and protein total.
+8. Provide simple preparation suggestions.
+9. Keep the plan affordable and practical.
+10. Do not recommend extreme dieting or unsafe calorie restriction.
+11. Clearly mention that medical conditions may require
+    advice from a qualified healthcare professional.
+
+Use clear headings and tables where appropriate.
+"""
+
+            result = show_gemini_result(prompt)
+
+            if result:
+                st.session_state.meal_plan_result = result
+
+        if st.session_state.get("meal_plan_result"):
+
+            st.divider()
+            st.subheader("Your Generated Meal Plan")
+
+            if st.button(
+                "Prepare Meal Plan PDF",
+                key="prepare_meal_pdf"
             ):
-                st.warning(
-                    "Please complete your health profile "
-                    "in the sidebar first."
-                )
-            else:
-                with st.spinner(
-                    "Creating your personalized meal plan..."
-                ):
-                    
-                    
-                    prompt = f"""
-                    Create a practical, personalized 7-day INDIAN meal plan.
 
-                    USER HEALTH PROFILE
-                    - Goals: {st.session_state.health_profile.get("goals", "")}
-                    - Medical conditions: {st.session_state.health_profile.get("conditions", "")}
-                    - Daily routine: {st.session_state.health_profile.get("routine", "")}
-                    - Food preferences: {st.session_state.health_profile.get("preferences", "")}
-                    - Dietary restrictions: {st.session_state.health_profile.get("restrictions", "")}
-                    - Additional requirements: {user_input}
+                try:
+                    pdf_path = create_pdf(
+                        st.session_state.meal_plan_result,
+                        "meal_plan.pdf"
+                    )
 
-                    STRICT RULES — FOLLOW THESE FIRST:
-                    1. Food must be Indian-style home cooking, using familiar Indian ingredients
-                    and dishes. Do not produce a Western diet menu.
-                    2. Respect the user's food preferences exactly. If vegetarian is listed,
-                    every meal must be vegetarian. Do not include chicken, fish, meat,
-                    seafood, eggs, or meat-based stock in a vegetarian plan.
-                    3. Respect every dietary restriction. If no dairy is listed, exclude milk,
-                    curd, paneer, cheese, ghee, butter, cream and whey protein.
-                    If no oil is listed, use boiling, steaming, pressure cooking,
-                    baking or a non-stick pan without added oil.
-                    If no sugar is listed, do not add sugar, jaggery, honey or syrups.
-                    4. Never silently change vegetarian to non-vegetarian, or ignore a restriction.
-                    5. Use Indian staples and recipes, such as moong dal chilla, besan chilla,
-                    vegetable poha, vegetable upma, idli with sambar, dal, rajma, chana,
-                    sprouts, seasonal sabzi, millet or small portions of roti, and
-                    vegetable khichdi where appropriate. Choose only options that fit
-                    the user's actual restrictions and goals.
-                    6. Use ingredients commonly available in India. Avoid turkey, salmon,
-                    cod, asparagus, Brussels sprouts, avocado, edamame, kale and
-                    other uncommon or unnecessary Western-diet ingredients.
-                    7. Account for the user's medical conditions, but do not claim the plan
-                    treats or cures a condition. For high blood pressure, avoid recommending
-                    excessive salt or salty packaged foods.
-                    8. Do not prescribe an extreme calorie deficit or promise rapid weight loss.
-                    Calorie and protein estimates should be reasonable and clearly marked
-                    as estimates. If essential information such as age, height, weight
-                    or activity level is missing, explain that estimates are approximate.
-                    9. Do not contradict the profile in the explanation, shopping list,
-                    meal plan or summary.
+                    with open(pdf_path, "rb") as pdf_file:
 
-                    OUTPUT FORMAT:
-                    - Give a 7-day plan, Day 1 through Day 7.
-                    - For each day include breakfast, mid-morning snack, lunch,
-                    evening snack and dinner.
-                    - Give practical portions and brief preparation instructions.
-                    - Include estimated calories and protein where possible.
-                    - Include a categorized Indian grocery list and simple preparation tips.
-                    - Explain how the plan accommodates the user's stated preferences
-                    and restrictions.
-                    - Output in clear Markdown with headings and readable bullet points.
-                    - Before finalizing, check every meal against every preference and
-                    restriction. Replace any conflicting dish or ingredient.
-                    """
-
-                    response = get_gemini_response(
-                        prompt
-                    )
-                    st.subheader(
-                        "Your Personalized Meal Plan"
-                    )
-                    st.markdown(
-                        response
-                    )
-                    # Create PDF
-                    pdf_file = "meal_plan.pdf"
-                    create_pdf(
-                        response,
-                        pdf_file
-                    )
-                    with open(
-                        pdf_file,
-                        "rb"
-                    ) as f:
                         st.download_button(
-                            label="Download Meal Plan as PDF",
-                            data=f,
+                            label="📥 Download Meal Plan PDF",
+                            data=pdf_file,
                             file_name="meal_plan.pdf",
-                            mime="application/pdf"
+                            mime="application/pdf",
+                            key="download_meal_pdf"
                         )
-    # ============================================================
-    # TAB 2 — FOOD ANALYSIS
-    # ============================================================
+
+                except Exception:
+                    st.error(
+                        "Unable to create the PDF. "
+                        "Please try again."
+                    )
+
+    # --------------------------------------------------
+    # TAB 2: FOOD ANALYSIS
+    # --------------------------------------------------
+
     with tab2:
-        st.subheader(
-            "🔍 Food Analysis"
+
+        st.header("🍎 Food Image Analyzer")
+
+        st.write(
+            "Upload a food image to receive an estimated "
+            "nutritional analysis."
         )
+
         uploaded_file = st.file_uploader(
-            "Upload an image of your food",
-            type=[
-                "jpg",
-                "jpeg",
-                "png"
-            ]
+            "Upload a food image",
+            type=["jpg", "jpeg", "png"],
+            key="food_image"
         )
+
         if uploaded_file is not None:
-            image = Image.open(
-                uploaded_file
-            )
-            st.image(
-                image,
-                caption="Uploaded Food Image",
-                use_container_width=True
-            )
+
+            try:
+                image = Image.open(uploaded_file)
+
+                st.image(
+                    image,
+                    caption="Uploaded Food Image",
+                    use_container_width=True
+                )
+
+            except Exception:
+                st.error("The uploaded image could not be opened.")
+                uploaded_file = None
+
+        if uploaded_file is not None:
+
             if st.button(
                 "Analyze Food",
-                type="primary"
+                key="analyze_food",
+                use_container_width=True
             ):
-                with st.spinner(
-                    "Analyzing your food..."
-                ):
-                    image_data = input_image_setup(
-                        uploaded_file
-                    )
-                    prompt = """
-                    You are a nutrition analysis assistant.
-                    Carefully examine the food image.
-                    Identify visible food items.
-                    For each item provide:
-                    - Estimated portion size
-                    - Approximate calories
-                    - Protein
-                    - Carbohydrates
-                    - Fat
-                    - Key micronutrients if identifiable
-                    - Potential health benefits
-                    - Possible dietary concerns
-                    Then provide:
-                    - Total estimated calories
-                    - Overall nutritional assessment
-                    - 1-2 practical improvement suggestions
-                    Keep estimates realistic and clearly
-                    identify them as estimates.
-                    Present the answer using headings
-                    and bullet points.
-                    """
-                    response = get_gemini_response(
+
+                prompt = """
+Analyze the food visible in the uploaded image.
+
+Provide:
+
+1. Possible food items identified.
+2. Estimated portion size.
+3. Approximate calories.
+4. Approximate protein.
+5. Approximate carbohydrates.
+6. Approximate fats.
+7. Important vitamins and minerals, if identifiable.
+8. Whether the meal appears balanced.
+9. Suggestions to improve its nutritional value.
+
+IMPORTANT:
+
+- Clearly state that nutritional values are estimates.
+- Do not claim exact ingredient quantities from an image.
+- Mention uncertainty if the food or portion size is unclear.
+- Do not invent nutritional values when identification is uncertain.
+- Keep the response easy to understand.
+"""
+
+                try:
+                    image_data = input_image_setup(uploaded_file)
+
+                    result = show_gemini_result(
                         prompt,
                         image_data
                     )
-                    st.subheader(
-                        "Food Analysis Results"
+
+                    if result:
+                        st.session_state.food_analysis_result = result
+
+                except Exception:
+                    st.error(
+                        "Unable to analyze this image. "
+                        "Please try another image."
                     )
-                    st.markdown(
-                        response
-                    )
-    # ============================================================
-    # TAB 3 — HEALTH INSIGHTS
-    # ============================================================
+
+        if st.session_state.get("food_analysis_result"):
+
+            st.divider()
+            st.subheader("Food Analysis Result")
+
+            st.markdown(
+                st.session_state.food_analysis_result
+            )
+
+    # --------------------------------------------------
+    # TAB 3: HEALTH INSIGHTS
+    # --------------------------------------------------
+
     with tab3:
-        st.subheader(
-            "🧠 Health Insights"
+
+        st.header("💡 Personal Health Insights")
+
+        st.write(
+            "Ask questions about nutrition, healthy habits, "
+            "and general wellness."
         )
-        health_query = st.text_input(
-            "Ask any health/nutrition-related question",
-            placeholder="e.g., How can I improve my gut health?"
+
+        health_question = st.text_area(
+            "What would you like to know?",
+            placeholder=(
+                "Example: What are some healthy breakfast "
+                "options for my goals?"
+            ),
+            key="health_question"
         )
+
         if st.button(
-            "Get Expert Insights",
-            type="primary"
+            "Get Health Insights",
+            key="get_health_insights",
+            use_container_width=True
         ):
-            if not health_query:
-                st.warning(
-                    "Please enter a health question."
-                )
+
+            if not health_question.strip():
+
+                st.warning("Please enter a question first.")
+
             else:
-                with st.spinner(
-                    "Researching your question..."
-                ):
-                    prompt = f"""
-                    You are a health and nutrition information assistant.
-                    User Question:
-                    {health_query}
-                    User Health Profile:
-                    Goals:
-                    {st.session_state.health_profile["goals"]}
-                    Conditions:
-                    {st.session_state.health_profile["conditions"]}
-                    Routine:
-                    {st.session_state.health_profile["routines"]}
-                    Preferences:
-                    {st.session_state.health_profile["preferences"]}
-                    Restrictions:
-                    {st.session_state.health_profile["restrictions"]}
-                    Provide:
-                    1. Clear explanation of the topic.
-                    2. How it relates to the user's profile.
-                    3. Practical recommendations.
-                    4. Relevant precautions.
-                    5. Suggested foods or lifestyle adjustments.
-                    Keep the language simple and medically cautious.
-                    Structure the response using headings
-                    and bullet points.
-                    """
-                    response = get_gemini_response(
-                        prompt
-                    )
-                    st.subheader(
-                        "Health Insights"
-                    )
-                    st.markdown(
-                        response
-                    )
-    # ============================================================
-    # TAB 4 — WORKOUT PLANNER
-    # ============================================================
+
+                prompt = f"""
+You are a responsible AI health and wellness assistant.
+
+USER HEALTH PROFILE:
+{get_profile_text()}
+
+USER QUESTION:
+{health_question}
+
+INSTRUCTIONS:
+
+1. Answer the user's question clearly.
+2. Consider their health profile.
+3. Give practical and realistic suggestions.
+4. Explain medical or nutrition terms simply.
+5. Avoid diagnosing diseases.
+6. Do not prescribe medicines or change medication doses.
+7. Do not recommend stopping prescribed treatment.
+8. If the question involves a medical condition,
+   recommend consulting a qualified healthcare professional.
+9. Be supportive, respectful, and easy to understand.
+
+Provide an informative answer with suitable headings.
+"""
+
+                result = show_gemini_result(prompt)
+
+                if result:
+                    st.session_state.health_insights_result = result
+
+    # --------------------------------------------------
+    # TAB 4: WORKOUT PLANNER
+    # --------------------------------------------------
+
     with tab4:
-        st.subheader(
-            "🏋️ AI Weekly Workout Generator"
+
+        st.header("🏋️ Personalized Workout Planner")
+
+        st.write(
+            "Create a workout plan based on your fitness level, "
+            "goals, and available equipment."
         )
+
         fitness_level = st.selectbox(
-            "Select Fitness Level",
+            "Select your fitness level",
             [
                 "Beginner",
                 "Intermediate",
                 "Advanced"
-            ]
+            ],
+            key="fitness_level"
         )
+
         workout_location = st.selectbox(
-            "Workout Location",
+            "Where will you exercise?",
             [
-                "Home",
-                "Gym"
-            ]
+                "At Home",
+                "At Gym",
+                "Outdoor"
+            ],
+            key="workout_location"
         )
+
         equipment = st.selectbox(
-            "Available Equipment",
+            "Available equipment",
             [
-                "Bodyweight Only",
+                "No Equipment",
                 "Dumbbells",
+                "Resistance Bands",
                 "Full Gym Equipment"
-            ]
+            ],
+            key="workout_equipment"
         )
+
         workout_goal = st.selectbox(
-            "Primary Goal",
+            "Your workout goal",
             [
-                "Fat Loss",
-                "Muscle Gain",
-                "General Fitness"
-            ]
+                "Weight Loss",
+                "Muscle Building",
+                "General Fitness",
+                "Strength Improvement",
+                "Flexibility"
+            ],
+            key="workout_goal"
         )
+
+        workout_duration = st.selectbox(
+            "Available time per day",
+            [
+                "15 Minutes",
+                "30 Minutes",
+                "45 Minutes",
+                "60 Minutes"
+            ],
+            key="workout_duration"
+        )
+
         if st.button(
-            "Generate Weekly Workout Plan",
-            type="primary"
+            "Generate Workout Plan",
+            key="generate_workout",
+            use_container_width=True
         ):
-            with st.spinner(
-                "Designing your AI workout program..."
+
+            prompt = f"""
+You are a responsible fitness and wellness assistant.
+
+USER HEALTH PROFILE:
+{get_profile_text()}
+
+FITNESS LEVEL:
+{fitness_level}
+
+WORKOUT LOCATION:
+{workout_location}
+
+AVAILABLE EQUIPMENT:
+{equipment}
+
+FITNESS GOAL:
+{workout_goal}
+
+AVAILABLE DAILY TIME:
+{workout_duration}
+
+Create a practical 7-day workout plan.
+
+Include:
+
+1. Daily workout schedule.
+2. Exercise names.
+3. Sets and repetitions where appropriate.
+4. Suggested duration.
+5. Warm-up exercises.
+6. Cool-down and stretching.
+7. Rest and recovery guidance.
+8. Beginner-friendly alternatives where appropriate.
+
+SAFETY:
+
+- Respect the user's fitness level.
+- Do not recommend extreme exercise routines.
+- Include rest and recovery.
+- Remind users to stop if they experience pain,
+  dizziness, or unusual discomfort.
+- Consider stated medical conditions and recommend
+  professional advice before starting exercise
+  when appropriate.
+
+Use a clear day-by-day format.
+"""
+
+            result = show_gemini_result(prompt)
+
+            if result:
+                st.session_state.workout_plan_result = result
+
+        if st.session_state.get("workout_plan_result"):
+
+            st.divider()
+            st.subheader("Your Workout Plan")
+
+            if st.button(
+                "Prepare Workout PDF",
+                key="prepare_workout_pdf"
             ):
-                prompt = f"""
-                Create a structured 7-day workout plan.
-                Fitness Level:
-                {fitness_level}
-                Location:
-                {workout_location}
-                Equipment:
-                {equipment}
-                Goal:
-                {workout_goal}
-                Provide:
-                1. Weekly split
-                2. Daily exercise list
-                3. Sets and reps
-                4. Rest intervals
-                5. Estimated workout duration
-                6. Safety notes
-                Format clearly using headings and bullet points.
-                """
-                response = get_gemini_response(
-                    prompt
-                )
-                st.subheader(
-                    "Your AI Weekly Workout Plan"
-                )
-                st.markdown(
-                    response
-                )
-                pdf_file = "workout_plan.pdf"
-                create_pdf(
-                    response,
-                    pdf_file
-                )
-                with open(
-                    pdf_file,
-                    "rb"
-                ) as f:
-                    st.download_button(
-                        label="Download Workout Plan as PDF",
-                        data=f,
-                        file_name="workout_plan.pdf",
-                        mime="application/pdf"
+
+                try:
+                    pdf_path = create_pdf(
+                        st.session_state.workout_plan_result,
+                        "workout_plan.pdf"
                     )
-    # ============================================================
-    # TAB 5 — PROGRESS TRACKING
-    # ============================================================
+
+                    with open(pdf_path, "rb") as pdf_file:
+
+                        st.download_button(
+                            label="📥 Download Workout PDF",
+                            data=pdf_file,
+                            file_name="workout_plan.pdf",
+                            mime="application/pdf",
+                            key="download_workout_pdf"
+                        )
+
+                except Exception:
+                    st.error(
+                        "Unable to create the workout PDF. "
+                        "Please try again."
+                    )
+
+    # --------------------------------------------------
+    # TAB 5: PROGRESS TRACKER
+    # --------------------------------------------------
+
     with tab5:
-        st.subheader("📈 Health Progress Tracker")
-        weight = st.number_input(
-            "Current Weight (kg)",
-            min_value=0.0,
-            step=0.1
+
+        st.header("📊 Health Progress Tracker")
+
+        st.write(
+            "Record your health progress and review "
+            "your previous entries."
         )
-        calories = st.number_input(
-            "Calories Consumed Today",
-            min_value=0,
-            step=50
-        )
-        workout_done = st.selectbox(
-            "Workout Completed Today?",
-            [
-                "Yes",
-                "No"
-            ]
-        )
-        # ========================================================
-        # SAVE TODAY'S DATA
-        # ========================================================
-        if st.button(
-            "Save Today's Data",
-            type="primary"
-        ):
-            today = datetime.now().strftime("%Y-%m-%d")
-            progress_data = {
-                "date": today,
-                "weight": weight,
-                "calories": calories,
-                "workoutCompleted": workout_done == "Yes"
-            }
-            try:
-                response = st.session_state.api_session.post(
-                    JAVA_API_URL,
-                    json=progress_data,
-                    timeout=120
+
+        if not st.session_state.get("logged_in", False):
+
+            st.warning(
+                "Please log in to use the Progress Tracker."
+            )
+
+        else:
+
+            st.subheader("Record Today's Progress")
+
+            with st.form("progress_form"):
+
+                current_weight = st.number_input(
+                    "Current Weight (kg)",
+                    min_value=0.0,
+                    max_value=500.0,
+                    value=60.0,
+                    step=0.1
                 )
-                if response.status_code in [200, 201]:
-                    st.success(
-                        "Today's progress saved successfully! ✅"
+
+                calories_consumed = st.number_input(
+                    "Calories Consumed",
+                    min_value=0,
+                    max_value=20000,
+                    value=2000,
+                    step=50
+                )
+
+                workout_completed = st.selectbox(
+                    "Workout Completed?",
+                    [
+                        "Yes",
+                        "No"
+                    ]
+                )
+
+                submitted = st.form_submit_button(
+                    "Save Progress",
+                    use_container_width=True
+                )
+
+            if submitted:
+
+                if current_weight <= 0:
+
+                    st.warning(
+                        "Please enter a valid weight."
                     )
-                elif response.status_code == 401:
-                    st.error(
-                        "Your session has expired. Please login again."
-                    )
-                    st.session_state.logged_in = False
-                    st.rerun()
+
                 else:
+
+                    progress_data = {
+                        "weight": current_weight,
+                        "calories": calories_consumed,
+                        "workoutCompleted": (
+                            workout_completed == "Yes"
+                        ),
+                        "date": datetime.now().strftime("%Y-%m-%d")
+                    }
+
+                    try:
+
+                        api_session = st.session_state.get(
+                            "api_session"
+                        )
+
+                        if api_session is None:
+
+                            st.error(
+                                "Your login session is unavailable. "
+                                "Please log in again."
+                            )
+
+                        else:
+
+                            response = api_session.post(
+                                f"{JAVA_API_URL}/api/progress",
+                                json=progress_data,
+                                timeout=30
+                            )
+
+                            if response.status_code in [200, 201]:
+
+                                st.success(
+                                    "Your progress has been saved!"
+                                )
+
+                            elif response.status_code == 401:
+
+                                clear_login()
+
+                            else:
+
+                                st.error(
+                                    "Unable to save progress. "
+                                    f"Server returned status "
+                                    f"{response.status_code}."
+                                )
+
+                    except requests.exceptions.Timeout:
+
+                        st.error(
+                            "The server took too long to respond. "
+                            "Please try again."
+                        )
+
+                    except requests.exceptions.ConnectionError:
+
+                        st.error(
+                            "Could not connect to the backend. "
+                            "Please try again later."
+                        )
+
+                    except Exception:
+
+                        st.error(
+                            "An unexpected error occurred "
+                            "while saving your progress."
+                        )
+
+            st.divider()
+
+            st.subheader("Your Progress History")
+
+            if st.button(
+                "Refresh Progress History",
+                key="refresh_progress"
+            ):
+
+                try:
+
+                    api_session = st.session_state.get(
+                        "api_session"
+                    )
+
+                    if api_session is None:
+
+                        st.error(
+                            "Your login session is unavailable. "
+                            "Please log in again."
+                        )
+
+                    else:
+
+                        response = api_session.get(
+                            f"{JAVA_API_URL}/api/progress",
+                            timeout=30
+                        )
+
+                        if response.status_code == 200:
+
+                            progress_records = response.json()
+
+                            if isinstance(progress_records, dict):
+
+                                progress_records = (
+                                    progress_records.get(
+                                        "data",
+                                        progress_records.get(
+                                            "progress",
+                                            []
+                                        )
+                                    )
+                                )
+
+                            if progress_records:
+
+                                if isinstance(progress_records, list):
+
+                                    df = pd.DataFrame(
+                                        progress_records
+                                    )
+
+                                    st.dataframe(
+                                        df,
+                                        use_container_width=True
+                                    )
+
+                                    # Weight chart
+                                    if "weight" in df.columns:
+
+                                        st.subheader(
+                                            "Weight Progress"
+                                        )
+
+                                        weight_df = df.copy()
+
+                                        if "date" in weight_df.columns:
+
+                                            weight_df["date"] = (
+                                                pd.to_datetime(
+                                                    weight_df["date"],
+                                                    errors="coerce"
+                                                )
+                                            )
+
+                                            weight_df = (
+                                                weight_df.dropna(
+                                                    subset=["date"]
+                                                )
+                                                .sort_values("date")
+                                                .set_index("date")
+                                            )
+
+                                        st.line_chart(
+                                            weight_df["weight"]
+                                        )
+
+                                    # Calories chart
+                                    if "calories" in df.columns:
+
+                                        st.subheader(
+                                            "Calorie History"
+                                        )
+
+                                        st.bar_chart(
+                                            df["calories"]
+                                        )
+
+                                else:
+
+                                    st.info(
+                                        "No progress records "
+                                        "were found."
+                                    )
+
+                            else:
+
+                                st.info(
+                                    "You have not recorded any "
+                                    "progress yet."
+                                )
+
+                        elif response.status_code == 401:
+
+                            clear_login()
+
+                        else:
+
+                            st.error(
+                                "Unable to retrieve progress history. "
+                                f"Server returned status "
+                                f"{response.status_code}."
+                            )
+
+                except requests.exceptions.Timeout:
+
                     st.error(
-                        f"Could not save progress. "
-                        f"Status: {response.status_code}"
+                        "The server took too long to respond."
                     )
-            except requests.exceptions.ConnectionError:
-                st.error(
-                    "Could not connect to the Spring Boot backend. "
-                    "Make sure it is running on port 8080."
-                )
-            except Exception as e:
-                st.error(
-                    f"Something went wrong: {str(e)}"
-                )
-        # ========================================================
-        # LOAD USER'S PROGRESS
-        # ========================================================
-        st.divider()
-        st.subheader("Your Progress History")
-        try:
-            response = st.session_state.api_session.get(
-                JAVA_API_URL,
-                timeout=120
-            )
-            if response.status_code == 200:
-                progress_list = response.json()
-                if progress_list:
-                    df = pd.DataFrame(progress_list)
-                    # --------------------------------------------
-                    # TABLE
-                    # --------------------------------------------
-                    st.dataframe(
-                        df,
-                        use_container_width=True
+
+                except requests.exceptions.ConnectionError:
+
+                    st.error(
+                        "Could not connect to the backend."
                     )
-                    # --------------------------------------------
-                    # WEIGHT PROGRESS
-                    # --------------------------------------------
-                    st.subheader("⚖️ Weight Progress")
-                    if "date" in df.columns and "weight" in df.columns:
-                        weight_df = df[
-                            ["date", "weight"]
-                        ].copy()
-                        weight_df["date"] = pd.to_datetime(
-                            weight_df["date"]
-                        )
-                        weight_df = weight_df.sort_values("date")
-                        st.line_chart(
-                            weight_df.set_index("date")["weight"]
-                        )
-                    # --------------------------------------------
-                    # CALORIES
-                    # --------------------------------------------
-                    st.subheader("🔥 Calories Intake Trend")
-                    if "date" in df.columns and "calories" in df.columns:
-                        calories_df = df[
-                            ["date", "calories"]
-                        ].copy()
-                        calories_df["date"] = pd.to_datetime(
-                            calories_df["date"]
-                        )
-                        calories_df = calories_df.sort_values("date")
-                        st.line_chart(
-                            calories_df.set_index("date")["calories"]
-                        )
-                    # --------------------------------------------
-                    # WORKOUT CONSISTENCY
-                    # --------------------------------------------
-                    st.subheader("🏋️ Workout Consistency")
-                    if "workoutCompleted" in df.columns:
-                        workout_percentage = (
-                            df["workoutCompleted"].sum()
-                            / len(df)
-                        ) * 100
-                        st.metric(
-                            "Workout Consistency",
-                            f"{workout_percentage:.2f}%"
-                        )
-                else:
-                    st.info(
-                        "No progress data available yet. "
-                        "Start tracking today!"
+
+                except Exception:
+
+                    st.error(
+                        "Unable to load your progress history."
                     )
-            elif response.status_code == 401:
-                st.error(
-                    "Your session has expired. Please login again."
-                )
-                st.session_state.logged_in = False
-                st.rerun()
-            else:
-                st.error(
-                    f"Could not load progress. "
-                    f"Status: {response.status_code}"
-                )
-        except requests.exceptions.ConnectionError:
-            st.error(
-                "Could not connect to the Spring Boot backend."
-            )
-        except Exception as e:
-            st.error(
-                f"Something went wrong: {str(e)}"
-            )
