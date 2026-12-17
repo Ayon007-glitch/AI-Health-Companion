@@ -377,7 +377,7 @@ def show_health_features(
                 response = st.session_state.api_session.post(
                     JAVA_API_URL,
                     json=progress_data,
-                    timeout=10
+                    timeout=120
                 )
                 if response.status_code in [200, 201]:
                     st.success(
@@ -411,7 +411,7 @@ def show_health_features(
         try:
             response = st.session_state.api_session.get(
                 JAVA_API_URL,
-                timeout=10
+                timeout=120
             )
             if response.status_code == 200:
                 progress_list = response.json()

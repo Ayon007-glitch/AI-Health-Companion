@@ -113,7 +113,7 @@ def show_auth_page():
                                 "email": email.strip(),
                                 "password": password
                             },
-                            timeout=10
+                            timeout=120
                         )
 
                         if response.status_code == 200:
@@ -215,7 +215,7 @@ def show_auth_page():
                                 "email": reg_email.strip(),
                                 "password": reg_password
                             },
-                            timeout=10
+                            timeout=120
                         )
 
                         if response.status_code in (200, 201):
@@ -309,7 +309,7 @@ with st.sidebar:
         try:
             st.session_state.api_session.post(
                 f"{AUTH_API_URL}/logout",
-                timeout=10
+                timeout=120
             )
         except requests.exceptions.RequestException:
             pass
