@@ -13,7 +13,7 @@ from reportlab.lib.styles import getSampleStyleSheet
 from streamlit_cookies_controller import CookieController
 
 from health_features import show_health_features
-
+from google.generativeai.types import RequestOptions
 
 # ============================================================
 # CONFIGURATION
@@ -370,24 +370,56 @@ with st.sidebar:
 # GEMINI RESPONSE
 # ============================================================
 
+
+# ============================================================
+# GEMINI RESPONSE — LIMITED RETRIES
+# ============================================================
+
 def get_gemini_response(input_prompt, image_data=None):
+
     if not GOOGLE_API_KEY:
-        return (
-            "Gemini API key is not configured. "
-            "Please add GOOGLE_API_KEY to your .env file."
-        )
-
-    model = genai.GenerativeModel("gemini-3.8-flash")
-    content = [input_prompt]
-
-    if image_data:
-        content.extend(image_data)
+        return "Gemini API key is not configured."
 
     try:
-        response = model.generate_content(content)
-        return response.text
+        model = genai.GenerativeModel("gemini-3.8-flash")
+
+        content = [input_prompt]
+
+        if image_data:
+            content.extend(image_data)
+
+        response = model.generate_content(
+            content,
+            request_options=RequestOptions(
+                retry=None,
+                timeout=30
+            )
+        )
+
+        if response and response.text:
+            return response.text
+
+        return "Gemini returned an empty response. Please try again later."
+
     except Exception as e:
-        return f"Error generating response: {e}"
+
+        error_message = str(e)
+
+        if "503" in error_message:
+            return (
+                "Gemini is temporarily unavailable. "
+                "Please try again after some time. "
+                "No repeated automatic attempts were requested."
+            )
+
+        if "429" in error_message:
+            return (
+                "Gemini daily API quota has been reached. "
+                "Please try again after the quota resets."
+            )
+
+        return f"Unable to generate response: {error_message}"
+
 
 
 # ============================================================
