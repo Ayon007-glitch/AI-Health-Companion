@@ -89,23 +89,42 @@ def show_health_features(
             "health goals, food preferences, and restrictions."
         )
 
+        
         profile = get_health_profile()
 
         st.subheader("Your Health Profile")
 
-        st.info(
-            f"""
-            **Goals:** {profile.get("goals", "Not specified")}
+        def display_profile_item(label, value):
+            st.markdown(f"**{label}**")
+            st.write(value if value and str(value).strip() else "Not specified")
 
-            **Medical Conditions:** {profile.get("conditions", "Not specified")}
-
-            **Daily Routine:** {profile.get("routines", "Not specified")}
-
-            **Food Preferences:** {profile.get("preferences", "Not specified")}
-
-            **Food Restrictions:** {profile.get("restrictions", "Not specified")}
-            """
+        display_profile_item(
+            "🎯 Goals",
+            profile.get("goals")
         )
+
+        display_profile_item(
+            "🏥 Medical Conditions",
+            profile.get("conditions")
+        )
+
+        display_profile_item(
+            "🏃 Daily Routine",
+            profile.get("routines")
+        )
+
+        display_profile_item(
+            "🥗 Food Preferences",
+            profile.get("preferences")
+        )
+
+        display_profile_item(
+            "🚫 Food Restrictions",
+            profile.get("restrictions")
+        )
+
+        st.divider()
+
 
         meal_type = st.selectbox(
             "Choose your meal plan type",
